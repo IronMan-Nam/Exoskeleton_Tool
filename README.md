@@ -1,0 +1,54 @@
+# Exoskeleton USB-CAN Test
+
+Ứng dụng PyQt5 dùng để kiểm tra module USB-CAN (firmware `CANable_STM32F072C8`) theo frame trong `Document/SystemDesign.docx`.
+
+## Cài đặt và chạy
+
+```
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python -m unittest discover -s tests`
+
+## Sử dụng
+
+1. Chọn COM port của module rồi bấm **Kết nối**. Ứng dụng chỉ mở cổng, không cấu hình baud rate hay tham số nào khác.
+2. Bấm **RUN (kích hoạt)** để gửi `0xF0` kèm ngày giờ hiện tại. Bỏ chọn "Dùng giờ hiện tại" nếu muốn tự nhập ngày để thử phần kiểm tra ngày. Firmware chỉ điều khiển động cơ khi đang ở trạng thái RUN.
+3. Chọn **Tự động đọc**. Ứng dụng gửi lần lượt từng frame (`0xA1–A5`, `0xB1–B6`) theo chu kỳ đặt trong ô "ms / frame". Hàng đợi USB của firmware chỉ có 12 frame nên không gửi dồn.
+   - Mặc định 3 ms/frame: 11 thiết bị nên mỗi thiết bị (mỗi biểu đồ) có điểm mới khoảng mỗi 33 ms.
+   - Việc gửi chạy ở một luồng riêng, nên vẽ biểu đồ không làm chậm nhịp gửi. Giao diện chỉ cập nhật danh sách frame (mode, slider) mỗi 20 ms, các con số trên panel cập nhật mỗi 100 ms.
+4. Tab **Motor**: chọn Mode (STOP / START / MIT / GET POS) rồi kéo slider. GET POS (mode 4) chỉ đọc vị trí hiện tại, không điều khiển. Giá trị được gửi ở lần đọc kế tiếp. Nút **Set zero** gửi mode 2 một lần.
+5. **STOP**: gửi `0xF0` STOP, module tự dừng mọi động cơ và subsensor.
+   - **FORCE RESET** (`0xFE`, khóa `0xA5`): module dừng mọi động cơ / subsensor, trả lời `0xFE`, rồi tự khởi động lại sau 200 ms. Lỗi đang giữ được xóa và module về STARTUP, phải gửi lại RUN. COM port biến mất trong lúc reset, ứng dụng tự mở lại cổng (tối đa 10 s).
+6. **Biểu đồ**:
+   - Mỗi động cơ có một biểu đồ vẽ vị trí, vận tốc, mômen phản hồi theo thời gian.
+   - Mỗi Subsensor có hai biểu đồ Gyro XYZ và Acc XYZ (giá trị raw).
+   - IMU trên module (`0xA5`, lưng) chỉ có Gyro/Acc. Giá trị được đổi sang dps và g theo cấu hình trong `App_IMU.c` (±2000 dps, ±2 g). Nếu firmware đổi thang đo thì sửa `BACK_GYRO_DPS_PER_LSB` / `BACK_ACC_G_PER_LSB` trong `protocol.py`.
+   - Khung "Biểu đồ" cho phép chọn khoảng thời gian hiển thị, tạm dừng để kéo/zoom xem lại, xóa dữ liệu, và đổi trục Y động cơ giữa giá trị vật lý (rad | rad/s | Nm) và % thang đo.
+   - Bấm vào tên đường trong chú thích để ẩn hoặc hiện đường đó.
+   - Trục X là "giây trước hiện tại" (từ −khoảng hiển thị đến 0). Chỉ biểu đồ đang hiện trên màn hình mới được vẽ lại (tab khác hoặc phần đã cuộn khuất thì bỏ qua), để việc vẽ không làm trễ timer đọc tuần tự.
+
+7. **Mã lỗi** (theo `App_Error.h` / `App_CANMotor.h` trên MCU):
+   - Motor (byte 10 của phản hồi `0xB1–B6`): bit lỗi `MOTOR_FAULT_xxx` do động cơ tự báo, gồm Voltage `0x01`, Current `0x02`, Temperature `0x04`, Encoder `0x08`, Startup `0x10`, Comm `0x20`, Hardware `0x40`, Software `0x80`.
+   - Lỗi module của từng motor (byte 11): mã `ERROR_MOTOR_xxx` do MCU phát hiện (Machine error code): `0x01` Timeout CAN (không phản hồi 1 s, kiểm tra ở RUN/STOP). Mỗi motor chỉ giữ lỗi xác nhận đầu tiên, đến khi reset module. Firmware cũ không gửi byte này, ứng dụng hiển thị `0x00`.
+   - Subsensor, byte 11 (Sensor code): mã lỗi do sub sensor tự báo: `0x01` ngày tháng không đúng, `0x02` Hall lỗi, `0x03` EMG hở, `0x04` LoadCell hở, `0x05` IMU không giao tiếp được (với `0xA5` là IMU trên module không init được trong 1 s).
+   - Subsensor, byte 36 (Machine error): mã lỗi MCU phát hiện: `0x01` Timeout CAN (A1–A4, kiểm tra ở RUN). Mỗi sensor chỉ giữ lỗi xác nhận đầu tiên, đến khi reset module.
+   - Panel có lỗi đổi tiêu đề sang màu đỏ. Mỗi lần mã lỗi thay đổi, log ghi lại một dòng.
+
+8. **Ghi file .log** (tab Log): bấm nút để chọn nơi lưu (mặc định `logs/exo_usb_<ngày>_<giờ>.log`), bấm lần nữa để dừng.
+   - Mỗi frame TX/RX ghi một dòng `thời gian | TX/RX | byte hex | giải mã`, kèm các dòng `INFO` là thông báo của ứng dụng.
+   - File được đẩy xuống đĩa mỗi 200 ms, và tự đóng khi tắt ứng dụng.
+
+## Cấu trúc
+
+| File | Nội dung |
+|---|---|
+| `exo_test/protocol.py` | Định nghĩa frame, checksum, ID, giới hạn động cơ (`MOTORS`), hàm encode/decode |
+| `exo_test/serial_link.py` | Mở COM port, luồng đọc nền, ghép frame từ dòng byte |
+| `exo_test/widgets.py` | Panel Subsensor và panel Motor (slider) |
+| `exo_test/plots.py` | Biểu đồ thời gian thực (pyqtgraph) |
+| `exo_test/file_log.py` | Ghi giao tiếp USB vào file .log |
+| `exo_test/main_window.py` | Cửa sổ chính, đọc tuần tự, log |
+
+Giới hạn vật lý của động cơ (Pos/Vel/Kp/Kd/Torque max) nằm trong `MOTORS` ở `protocol.py`. Các giá trị này chỉ dùng để hiển thị và quy đổi slider, còn frame luôn gửi giá trị raw theo tài liệu.
