@@ -23,7 +23,7 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
    - **FORCE RESET** (`0xFE`, khóa `0xA5`): module dừng mọi động cơ / subsensor, trả lời `0xFE`, rồi tự khởi động lại sau 200 ms. Lỗi đang giữ được xóa và module về STARTUP, phải gửi lại RUN. COM port biến mất trong lúc reset, ứng dụng tự mở lại cổng (tối đa 10 s).
 6. **Biểu đồ**:
    - Mỗi động cơ có một biểu đồ vẽ vị trí, vận tốc, mômen phản hồi theo thời gian.
-   - Mỗi Subsensor có hai biểu đồ Gyro XYZ và Acc XYZ (giá trị raw).
+   - Mỗi Subsensor A1–A4 có biểu đồ EMG, cùng hai biểu đồ Gyro XYZ và Acc XYZ (giá trị raw).
    - IMU trên module (`0xA5`, lưng) chỉ có Gyro/Acc. Giá trị được đổi sang dps và g theo cấu hình trong `App_IMU.c` (±2000 dps, ±2 g). Nếu firmware đổi thang đo thì sửa `BACK_GYRO_DPS_PER_LSB` / `BACK_ACC_G_PER_LSB` trong `protocol.py`.
    - Khung "Biểu đồ" cho phép chọn khoảng thời gian hiển thị, tạm dừng để kéo/zoom xem lại, xóa dữ liệu, và đổi trục Y động cơ giữa giá trị vật lý (rad | rad/s | Nm) và % thang đo.
    - Bấm vào tên đường trong chú thích để ẩn hoặc hiện đường đó.

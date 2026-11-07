@@ -17,7 +17,7 @@ from PyQt5.QtWidgets import (
 )
 
 from . import protocol as P
-from .plots import COLORS_MOTOR, COLORS_XYZ, TimePlot, plot_time
+from .plots import COLORS_EMG, COLORS_MOTOR, COLORS_XYZ, TimePlot, plot_time
 
 STALE_SEC = 0.5  # no response for longer than this -> panel is marked stale
 
@@ -131,9 +131,17 @@ class SubSensorPanel(QGroupBox):
         charts = QHBoxLayout()
         charts.addWidget(self.gyro_plot)
         charts.addWidget(self.acc_plot)
+        # EMG raw value (sub sensor only, 0xA5 has no EMG)
+        self.emg_plot = None
+        if not imu_only:
+            self.emg_plot = TimePlot("EMG", ("EMG",), COLORS_EMG)
+            self.emg_plot.set_scales((1,), "raw")
+            self.plots += (self.emg_plot,)
 
         box = QVBoxLayout(self)
         box.addLayout(grid)
+        if self.emg_plot is not None:
+            box.addWidget(self.emg_plot)
         box.addLayout(charts)
         box.addLayout(footer)
         self.refresh_age(time.monotonic())
@@ -156,6 +164,8 @@ class SubSensorPanel(QGroupBox):
         t = plot_time()
         self.gyro_plot.append(t, data.gyro)
         self.acc_plot.append(t, data.acc)
+        if self.emg_plot is not None:
+            self.emg_plot.append(t, (data.emg,))
 
     def refresh_values(self):
         """Show the latest data, called by a GUI timer (setText per frame is too slow at high poll rate)."""

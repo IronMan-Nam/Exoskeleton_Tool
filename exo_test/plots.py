@@ -18,6 +18,7 @@ MAX_POINTS = 6000  # per series, ~10 min at 10 Hz
 
 COLORS_MOTOR = ("#1565c0", "#ef6c00", "#2e7d32")  # position, velocity, torque
 COLORS_XYZ = ("#c62828", "#2e7d32", "#1565c0")  # x, y, z
+COLORS_EMG = ("#6a1b9a",)
 
 _T0 = time.monotonic()
 
