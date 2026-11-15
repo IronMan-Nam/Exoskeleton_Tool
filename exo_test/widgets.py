@@ -125,8 +125,10 @@ class SubSensorPanel(QGroupBox):
         # IMU values stored raw (LSB), shown in dps / g when the scale is known
         self.gyro_plot = TimePlot("Gyro", ("X", "Y", "Z"), COLORS_XYZ)
         self.acc_plot = TimePlot("Acc", ("X", "Y", "Z"), COLORS_XYZ)
-        self.gyro_plot.set_scales((gyro_scale or 1,) * 3, "dps" if gyro_scale else "raw")
-        self.acc_plot.set_scales((acc_scale or 1,) * 3, "g" if acc_scale else "raw")
+        gyro_full = P.IMU_RAW_FULL * (gyro_scale or 1)
+        acc_full = P.IMU_RAW_FULL * (acc_scale or 1)
+        self.gyro_plot.set_scales((gyro_scale or 1,) * 3, "dps" if gyro_scale else "raw", (-gyro_full, gyro_full))
+        self.acc_plot.set_scales((acc_scale or 1,) * 3, "g" if acc_scale else "raw", (-acc_full, acc_full))
         self.plots = (self.gyro_plot, self.acc_plot)
         charts = QHBoxLayout()
         charts.addWidget(self.gyro_plot)
@@ -135,7 +137,7 @@ class SubSensorPanel(QGroupBox):
         self.emg_plot = None
         if not imu_only:
             self.emg_plot = TimePlot("EMG", ("EMG",), COLORS_EMG)
-            self.emg_plot.set_scales((1,), "raw")
+            self.emg_plot.set_scales((1,), "raw", (-P.EMG_RAW_MAX, P.EMG_RAW_MAX))
             self.plots += (self.emg_plot,)
 
         box = QVBoxLayout(self)
@@ -344,9 +346,10 @@ class MotorPanel(QGroupBox):
         """physical: rad, rad/s, Nm on one axis; otherwise % of each full scale (curves are comparable)."""
         s = self.spec
         if physical:
-            self.plot.set_scales((s.pos_max / P.POS_RAW_FULL, s.vel_max / P.S12_RAW_FULL, s.tor_max / P.S12_RAW_FULL), "rad | rad/s | Nm")
+            full = max(s.pos_max, s.vel_max, s.tor_max)
+            self.plot.set_scales((s.pos_max / P.POS_RAW_FULL, s.vel_max / P.S12_RAW_FULL, s.tor_max / P.S12_RAW_FULL), "rad | rad/s | Nm", (-full, full))
         else:
-            self.plot.set_scales((100 / P.POS_RAW_FULL, 100 / P.S12_RAW_FULL, 100 / P.S12_RAW_FULL), "% thang đo")
+            self.plot.set_scales((100 / P.POS_RAW_FULL, 100 / P.S12_RAW_FULL, 100 / P.S12_RAW_FULL), "% thang đo", (-100, 100))
 
     def update_status(self, st: P.MotorStatus):
         """Per frame: only store the status and append to the chart (labels are updated by refresh_values)."""

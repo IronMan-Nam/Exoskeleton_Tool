@@ -216,6 +216,9 @@ class MainWindow(QMainWindow):
         self.plot_unit.currentIndexChanged.connect(lambda _: self.set_motor_plot_unit())
         clear = QPushButton("Xóa dữ liệu")
         clear.clicked.connect(self.clear_plots)
+        reset_y = QPushButton("Đặt lại trục Y")
+        reset_y.setToolTip("Trục Y cố định theo thang đo đầy đủ, chỉ đổi khi người dùng lăn chuột / kéo trên trục Y. Nút này trả về thang mặc định")
+        reset_y.clicked.connect(self.reset_plots_y)
 
         grid = QGridLayout(box)
         grid.addWidget(self.plot_show, 0, 0)
@@ -224,6 +227,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.plot_window, 1, 1)
         grid.addWidget(QLabel("Trục Y động cơ"), 2, 0)
         grid.addWidget(self.plot_unit, 2, 1)
+        grid.addWidget(reset_y, 3, 0)
         grid.addWidget(clear, 3, 1)
         return box
 
@@ -498,6 +502,10 @@ class MainWindow(QMainWindow):
     def pause_plots(self, paused: bool):
         for plot in self.all_plots():
             plot.set_frozen(paused)
+
+    def reset_plots_y(self):
+        for plot in self.all_plots():
+            plot.reset_y()
 
     def clear_plots(self):
         for plot in self.all_plots():

@@ -27,6 +27,7 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
    - IMU trên module (`0xA5`, lưng) chỉ có Gyro/Acc. Giá trị được đổi sang dps và g theo cấu hình trong `App_IMU.c` (±2000 dps, ±2 g). Nếu firmware đổi thang đo thì sửa `BACK_GYRO_DPS_PER_LSB` / `BACK_ACC_G_PER_LSB` trong `protocol.py`.
    - Khung "Biểu đồ" cho phép chọn khoảng thời gian hiển thị, tạm dừng để kéo/zoom xem lại, xóa dữ liệu, và đổi trục Y động cơ giữa giá trị vật lý (rad | rad/s | Nm) và % thang đo.
    - Bấm vào tên đường trong chú thích để ẩn hoặc hiện đường đó.
+   - Trục Y cố định theo thang đo đầy đủ: động cơ ±max(Pos/Vel/Torque max) hoặc ±100 %, EMG ±10000, Gyro/Acc ±32768 raw (IMU lưng ±2294 dps / ±2 g). Trục Y chỉ thay đổi khi người dùng lăn chuột / kéo trên trục Y hoặc dùng menu chuột phải. Nút **Đặt lại trục Y** trả về thang mặc định.
    - Trục X là "giây trước hiện tại" (từ −khoảng hiển thị đến 0). Chỉ biểu đồ đang hiện trên màn hình mới được vẽ lại (tab khác hoặc phần đã cuộn khuất thì bỏ qua), để việc vẽ không làm trễ timer đọc tuần tự.
 
 7. **Mã lỗi** (theo `App_Error.h` / `App_CANMotor.h` trên MCU):

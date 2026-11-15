@@ -6,6 +6,8 @@ Performance (all charts share the GUI thread with the polling timer):
 - only charts visible on screen are redrawn
 - data is kept in numpy arrays, only the points inside the window are drawn
 - 1 px pen without antialias (thick / antialiased lines are slow in Qt)
+- y axis is fixed (no auto range): it changes only by the user (mouse wheel / drag on the axis, right click menu),
+  "reset_y" goes back to the default range; a fixed axis also avoids regenerating the y ticks on each redraw
 """
 import time
 
@@ -44,6 +46,8 @@ class TimePlot(pg.PlotWidget):
         self.setLabel("bottom", "giây trước hiện tại")
         self.addLegend(offset=(5, 5), labelTextSize="8pt")
         self.setMouseEnabled(x=False, y=True)
+        self.disableAutoRange()
+        self._y_default = (-1.0, 1.0)
 
         # samples in time order: _t[:_len], _v[:_len]
         self._t = np.empty(MAX_POINTS)
@@ -53,9 +57,17 @@ class TimePlot(pg.PlotWidget):
         self._window = None
         self._curves = [self.plot([], [], name=name, pen=pg.mkPen(color, width=1)) for name, color in zip(names, colors)]
 
-    def set_scales(self, scales: tuple, y_label: str):
+    def set_scales(self, scales: tuple, y_label: str, y_range: tuple):
+        """scales: display unit per raw value of each series, y_range: default fixed y range in display unit."""
         self._scales = np.asarray(scales, dtype=float)
         self.setLabel("left", y_label)
+        self._y_default = y_range
+        self.reset_y()
+
+    def reset_y(self):
+        """Back to the default fixed y range (also turns off auto range enabled from the menu / "A" button)."""
+        self.disableAutoRange(axis="y")
+        self.setYRange(*self._y_default, padding=0.02)
 
     def append(self, t: float, values: tuple):
         if self._len == MAX_POINTS:

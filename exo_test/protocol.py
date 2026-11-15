@@ -69,6 +69,10 @@ POS_RAW_MIN, POS_RAW_MAX, POS_RAW_FULL = -32768, 32767, 32768
 S12_RAW_MIN, S12_RAW_MAX, S12_RAW_FULL = -2048, 2048, 2048  # velocity, torque
 U12_RAW_MIN, U12_RAW_MAX, U12_RAW_FULL = 0, 4096, 4096  # Kp, Kd
 
+# full scale of sub sensor values (default fixed y range of the charts)
+IMU_RAW_FULL = 32768  # gyro / acc int16
+EMG_RAW_MAX = 10000  # SystemDesign.docx: EMG -10000 ~ 10000
+
 
 @dataclass(frozen=True)
 class MotorSpec:
