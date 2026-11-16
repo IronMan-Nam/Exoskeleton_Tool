@@ -31,6 +31,11 @@ class BuildTest(unittest.TestCase):
         # N = 2 (LEN_CMD_FORCE_RESET): key + SUM
         self.assertEqual(frame, bytes([0xFE, 0, 0, 0x02, 0xA5, ((0x02 + 0xA5) & 0xFF) ^ 0xFF]))
         self.assertTrue(firmware_sum_ok(frame))
+        # key 0xB0: reset into ST bootloader (FORCE_RESET_KEY_BOOT)
+        frame = P.cmd_force_reset(bootloader=True)
+        self.assertEqual(frame[3:5], bytes([0x02, 0xB0]))
+        self.assertTrue(firmware_sum_ok(frame))
+        self.assertIn("BOOTLOADER", P.describe_tx(frame))
 
     def test_motor(self):
         frame = P.cmd_motor(0xB3, P.MOTOR_MODE_MIT, -32768, 2048, 4096, 0, -2048)

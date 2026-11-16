@@ -155,7 +155,10 @@ class MainWindow(QMainWindow):
         btn_reset.setStyleSheet("QPushButton { background:#6a1b9a; color:white; font-weight:bold; padding:6px; }")
         btn_reset.setToolTip("0xFE: module dừng động cơ / subsensor rồi khởi động lại (xóa lỗi, về STARTUP). Ứng dụng tự kết nối lại.")
         btn_reset.clicked.connect(self.force_reset)
-        self.mode_buttons = (btn_run, btn_stop, btn_startup, btn_reset)
+        btn_boot = QPushButton("BOOTLOADER (DFU)")
+        btn_boot.setToolTip("0xFE khóa 0xB0: module dừng động cơ / subsensor rồi vào bootloader USB DFU của ST để nạp firmware bằng STM32CubeProgrammer")
+        btn_boot.clicked.connect(self.enter_bootloader)
+        self.mode_buttons = (btn_run, btn_stop, btn_startup, btn_reset, btn_boot)
 
         grid = QGridLayout(box)
         grid.addWidget(QLabel("Trạng thái:"), 0, 0)
@@ -168,7 +171,8 @@ class MainWindow(QMainWindow):
         grid.addWidget(btn_reset, 1, 3)
         note = QLabel("Trạng thái chỉ cập nhật khi module phản hồi lệnh 0xF0.")
         note.setStyleSheet("color: gray;")
-        grid.addWidget(note, 2, 0, 1, 4)
+        grid.addWidget(note, 2, 0, 1, 3)
+        grid.addWidget(btn_boot, 2, 3)
         return box
 
     def _build_poll_box(self):
@@ -388,6 +392,23 @@ class MainWindow(QMainWindow):
         self._reset_port = port
         self._reset_deadline = time.monotonic() + RESET_RECONNECT_TIMEOUT_S
         # the port may not report an error when USB disappears: close it ourselves
+        QTimer.singleShot(RESET_CLOSE_MS, self.link.close)
+
+    def enter_bootloader(self):
+        answer = QMessageBox.question(
+            self,
+            "Bootloader",
+            "Module sẽ dừng mọi động cơ / subsensor rồi khởi động vào bootloader USB DFU của ST.\n"
+            "COM port sẽ biến mất. Nạp firmware bằng STM32CubeProgrammer (cổng USB), xem BOOTLOADER_USB.md.\n\nTiếp tục?",
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self.log("TX 0xFE vào BOOTLOADER (USB DFU)")
+        if not self.send(P.cmd_force_reset(bootloader=True)):
+            return
+        for panel in self.motor_panels.values():
+            panel.set_stop()
+        # no reconnect: the module is a DFU device until it is programmed / reset
         QTimer.singleShot(RESET_CLOSE_MS, self.link.close)
 
     def update_poll_timer(self):

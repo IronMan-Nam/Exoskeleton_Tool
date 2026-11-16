@@ -27,6 +27,7 @@ ID_CAN_MESSAGE = 0x80  # CAN frame bridged to USB (module in STARTUP state)
 ID_ACTIVE = 0xF0
 ID_FORCE_RESET = 0xFE  # software reset of the module (App_USBCmd.c cmd_force_reset)
 FORCE_RESET_KEY = 0xA5  # key byte, firmware ignores the command without it
+FORCE_RESET_KEY_BOOT = 0xB0  # key byte: reset into the ST bootloader (USB DFU) to program the firmware
 
 # sub sensor boxes, order = EM_SUB_SEN_UNIT1..4, then the IMU on the module (back)
 BACK_SENSOR_ID = 0xA5
@@ -242,9 +243,10 @@ def cmd_active(request: int, when: datetime | None = None) -> bytes:
     return build_frame(ID_ACTIVE, bytes([request]) + date)
 
 
-def cmd_force_reset() -> bytes:
-    """0xFE: key byte (N = 2). The module answers 0xFE, stops motors / sub sensors, then resets after 200 ms."""
-    return build_frame(ID_FORCE_RESET, bytes([FORCE_RESET_KEY]))
+def cmd_force_reset(bootloader: bool = False) -> bytes:
+    """0xFE: key byte (N = 2). The module answers 0xFE, stops motors / sub sensors, then resets after 200 ms.
+    bootloader=True: the module restarts in the ST bootloader (USB DFU) instead of the application."""
+    return build_frame(ID_FORCE_RESET, bytes([FORCE_RESET_KEY_BOOT if bootloader else FORCE_RESET_KEY]))
 
 
 def cmd_sub_sensor_read(sensor_id: int) -> bytes:
@@ -342,7 +344,7 @@ def describe_tx(raw: bytes) -> str:
             y, mo, d, h, mi, s = data[1:7]
             return f"0xF0 yêu cầu {req}, ngày {y:02d}-{mo:02d}-{d:02d} {h:02d}:{mi:02d}:{s:02d}"
         if fid == ID_FORCE_RESET:
-            return "0xFE yêu cầu FORCE RESET"
+            return "0xFE yêu cầu vào BOOTLOADER (USB DFU)" if data[:1] == bytes([FORCE_RESET_KEY_BOOT]) else "0xFE yêu cầu FORCE RESET"
         if fid in SUB_SENSOR_IDS:
             return f"0x{fid:02X} đọc sensor"
         if fid in MOTOR_IDS:
