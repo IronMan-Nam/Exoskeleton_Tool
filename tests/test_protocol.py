@@ -84,7 +84,11 @@ class ParseTest(unittest.TestCase):
         payload[P.SUB_SENSOR_CODE_INDEX] = 0x03
         d = P.decode_sub_sensor(bytes(payload))
         self.assertEqual((d.sensor_code, d.error), (0x03, 0))
-        self.assertEqual(P.sub_sensor_code_text(d.sensor_code), "Cảm biến EMG hở")
+        self.assertTrue(P.sub_sensor_code_text(d.sensor_code).startswith("EMG hở"))
+        # EMG electrode diagnosis codes of the sub sensor (U1_SENSOR_CODE_EMG_xxx)
+        for code in (0x06, 0x07, 0x08, 0x09):
+            self.assertTrue(P.sub_sensor_code_text(code).startswith("EMG"), hex(code))
+        self.assertEqual(P.sub_sensor_code_text(0x0A), "mã chưa định nghĩa 0x0A")
         frame = P.build_frame(0xA1, bytes(payload))
         self.assertEqual(frame[11], 0x03)
         self.assertEqual(P.fault_text(0x81), "Voltage, Software")
