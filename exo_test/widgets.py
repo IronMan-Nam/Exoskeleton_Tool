@@ -13,7 +13,9 @@ from PyQt5.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSlider,
+    QSpinBox,
     QVBoxLayout,
+    QWidget,
 )
 
 from . import protocol as P
@@ -274,6 +276,10 @@ class MotorPanel(QGroupBox):
         self.st_module_err.setToolTip("Mã lỗi module phát hiện ERROR_MOTOR_xxx (App_Error.h): lỗi xác nhận đầu tiên (timeout CAN...), giữ đến khi reset module")
         status.addWidget(QLabel("Lỗi module:"), 3, 0)
         status.addWidget(self.st_module_err, 3, 1, 1, 2)
+        self.st_hall = QLabel("-")
+        self.st_hall.setToolTip("Giới hạn Hall của khớp (tab Giới hạn Hall): khi chạm, động cơ được giữ tại vị trí cuối cùng dưới giới hạn, lệnh vượt quá bị bỏ qua")
+        status.addWidget(QLabel("Giới hạn Hall:"), 4, 0)
+        status.addWidget(self.st_hall, 4, 1, 1, 2)
 
         # ---- control -----------------------------------------------------
         self.enable = QCheckBox("Đọc / gửi")
@@ -371,8 +377,104 @@ class MotorPanel(QGroupBox):
         self.st_tor.setText(f"{st.tor * s.tor_max / P.S12_RAW_FULL:.3f} Nm\n({st.tor})")
         self.st_fault.setText(_error_html(st.fault_code, P.fault_text(st.fault_code)))
         self.st_module_err.setText(_module_error_html(st.module_error))
+        text = P.hall_state_text(st.hall_state)
+        self.st_hall.setText(f"<b style='color:#e65100'>{text}</b>" if st.hall_state else text)
 
     def refresh_age(self, now: float):
         stale = self.last_rx is None or (now - self.last_rx) > STALE_SEC
         _set_style(self, STYLE_FAULT if self._fault else STYLE_STALE if stale else STYLE_OK)
         self.info.setText(f"RX {self.rx_count} | {_age_text(self.last_rx, now)}")
+
+
+class HallLimitPage(QWidget):
+    """Hall limits of the joints (0xC0): current |hall|, limit of each channel, state of the motor."""
+
+    def __init__(self, on_read, on_save, parent=None):
+        super().__init__(parent)
+        self._current = {}  # (sensor id, channel 0..3) -> hall value
+        self.limit_spins = {}  # channel index 0..15 -> QSpinBox
+        self.cur_labels = {}  # channel index -> QLabel
+        self.state_labels = {}  # motor id -> QLabel
+
+        grid = QGridLayout()
+        heads = ("Khớp", "Cảm biến", "Hall trước", "Giới hạn trước", "Hall sau", "Giới hạn sau", "", "Động cơ")
+        for col, text in enumerate(heads):
+            grid.addWidget(QLabel(f"<b>{text}</b>"), 0, col)
+        for row, j in enumerate(P.HALL_JOINTS, start=1):
+            grid.addWidget(QLabel(j.name), row, 0)
+            grid.addWidget(QLabel(f"0x{j.sensor_id:02X} Hall {j.hall + 1} → 0x{j.motor_id:02X}"), row, 1)
+            for col, ch in ((2, j.ch_front), (4, j.ch_back)):
+                cur = _value_label("-")
+                spin = QSpinBox()
+                spin.setRange(0, P.HALL_LIMIT_MAX)
+                spin.setSuffix(" %")
+                spin.setSpecialValueText("tắt")
+                spin.setToolTip("Dừng khi |Hall| >= giá trị này (0 = không kiểm tra kênh này)")
+                self.cur_labels[ch] = cur
+                self.limit_spins[ch] = spin
+                grid.addWidget(cur, row, col)
+                grid.addWidget(spin, row, col + 1)
+            take = QPushButton("Lấy hiện tại")
+            take.setToolTip("Chép |Hall| đang đo vào ô giới hạn (đưa khớp tới vị trí giới hạn trước khi bấm)")
+            take.clicked.connect(lambda _=False, jj=j: self.take_current(jj))
+            grid.addWidget(take, row, 6)
+            state = QLabel("-")
+            self.state_labels[j.motor_id] = state
+            grid.addWidget(state, row, 7)
+        grid.setColumnStretch(8, 1)
+
+        read_btn = QPushButton("Đọc từ module")
+        read_btn.clicked.connect(on_read)
+        save_btn = QPushButton("Lưu vào flash")
+        save_btn.setToolTip("Gửi 0xC0: module lưu 16 giới hạn vào flash. Module phải ở STOP hoặc STARTUP")
+        save_btn.clicked.connect(on_save)
+        self.result = QLabel("-")
+        buttons = QHBoxLayout()
+        buttons.addWidget(read_btn)
+        buttons.addWidget(save_btn)
+        buttons.addWidget(self.result, 1)
+
+        note = QLabel(
+            "Cách đặt giới hạn: RUN, để động cơ ở STOP và đưa khớp từ từ tới vị trí giới hạn, bấm <b>Lấy hiện tại</b> "
+            "(hoặc nhập số). Sau đó gửi STOP rồi bấm <b>Lưu vào flash</b>.<br>"
+            "Khi |Hall| của khớp đạt giới hạn, module giữ động cơ ở vị trí cuối cùng dưới giới hạn; phần lệnh vượt quá "
+            "(vị trí, vận tốc, mômen theo chiều đó) bị bỏ qua. Lệnh quay vào trong được thực hiện bình thường."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: gray;")
+
+        box = QVBoxLayout(self)
+        box.addLayout(grid)
+        box.addLayout(buttons)
+        box.addWidget(note)
+        box.addStretch()
+
+    def update_hall(self, sensor_id: int, hall: tuple):
+        for ch in range(4):
+            self._current[(sensor_id, ch)] = hall[ch]
+            index = (sensor_id - 0xA1) * 4 + ch
+            if index in self.cur_labels:
+                self.cur_labels[index].setText(f"{hall[ch]} %")
+
+    def update_motor_state(self, motor_id: int, state: int):
+        label = self.state_labels.get(motor_id)
+        if label is not None:
+            text = P.hall_state_text(state)
+            label.setText(f"<b style='color:#e65100'>{text}</b>" if state else text)
+
+    def take_current(self, joint: P.HallJoint):
+        for ch_local, index in ((joint.hall * 2, joint.ch_front), (joint.hall * 2 + 1, joint.ch_back)):
+            value = self._current.get((joint.sensor_id, ch_local))
+            if value is not None:
+                self.limit_spins[index].setValue(min(abs(value), P.HALL_LIMIT_MAX))
+
+    def limits(self) -> list:
+        """16 limits, channels without a joint (hall 2 of the hips) = 0."""
+        return [self.limit_spins[i].value() if i in self.limit_spins else 0 for i in range(P.HALL_LIMIT_CH_NUM)]
+
+    def set_limits(self, limits):
+        for i, spin in self.limit_spins.items():
+            spin.setValue(limits[i])
+
+    def set_result(self, text: str, ok: bool):
+        self.result.setText(f"<b style='color:{'#2e7d32' if ok else '#c62828'}'>{text}</b>")
