@@ -15,6 +15,7 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
 
 1. Chọn COM port của module rồi bấm **Kết nối**. Ứng dụng chỉ mở cổng, không cấu hình baud rate hay tham số nào khác.
 2. Bấm **RUN (kích hoạt)** để gửi `0xF0` kèm ngày giờ hiện tại. Bỏ chọn "Dùng giờ hiện tại" nếu muốn tự nhập ngày để thử phần kiểm tra ngày. Firmware chỉ điều khiển động cơ khi đang ở trạng thái RUN.
+   - Ở RUN, module dừng mọi động cơ nếu 500 ms không nhận được frame hợp lệ nào từ PC (rút cáp, đóng ứng dụng, tắt **Tự động đọc**). Module vẫn ở RUN; lệnh động cơ tiếp theo của PC sẽ điều khiển lại. Vì vậy khi RUN phải để **Tự động đọc** bật.
 3. Chọn **Tự động đọc**. Ứng dụng gửi lần lượt từng frame (`0xA1–A5`, `0xB1–B6`) theo chu kỳ đặt trong ô "ms / frame". Hàng đợi USB của firmware chỉ có 12 frame nên không gửi dồn.
    - Mặc định 3 ms/frame: 11 thiết bị nên mỗi thiết bị (mỗi biểu đồ) có điểm mới khoảng mỗi 33 ms.
    - Việc gửi chạy ở một luồng riêng, nên vẽ biểu đồ không làm chậm nhịp gửi. Giao diện chỉ cập nhật danh sách frame (mode, slider) mỗi 20 ms, các con số trên panel cập nhật mỗi 100 ms.
@@ -50,6 +51,12 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
 8. **Ghi file .log** (tab Log): bấm nút để chọn nơi lưu (mặc định `logs/exo_usb_<ngày>_<giờ>.log`), bấm lần nữa để dừng.
    - Mỗi frame TX/RX ghi một dòng `thời gian | TX/RX | byte hex | giải mã`, kèm các dòng `INFO` là thông báo của ứng dụng.
    - File được đẩy xuống đĩa mỗi 200 ms, và tự đóng khi tắt ứng dụng.
+
+9. **Giới hạn Hall** (tab Giới hạn Hall, lệnh `0xC0`): module dừng động cơ khi cảm biến Hall của khớp đạt giới hạn.
+   - Gối có 2 Hall: Hall 1 cho động cơ gối, Hall 2 cho động cơ mắt cá. Hông chỉ dùng Hall 1. Mỗi Hall có kênh trước và sau, mỗi kênh một giới hạn 0 ~ 100 % (0 = không kiểm tra), so với |giá trị Hall|.
+   - Đặt giới hạn: gửi RUN, để động cơ ở STOP, đưa khớp từ từ tới vị trí giới hạn, bấm **Lấy hiện tại** (hoặc nhập số). Sau đó gửi STOP và bấm **Lưu vào flash** (module từ chối lưu khi đang RUN). **Đọc từ module** hiện giới hạn đang dùng.
+   - Khi chạm giới hạn: module giữ động cơ ở vị trí cuối cùng mà Hall còn dưới giới hạn, phần lệnh vượt quá (vị trí, vận tốc, mômen theo chiều đó, Set zero) bị bỏ qua, Kp tối thiểu 400 để giữ được vị trí. Lệnh quay vào trong được thực hiện; module thôi giữ khi Hall xuống dưới (giới hạn − 5 %).
+   - Trạng thái hiện ở dòng **Giới hạn Hall** của từng động cơ (byte 12 phản hồi `0xB1–B6`: bit0 chạm giới hạn, bit1 đang giữ) và trong tab Giới hạn Hall.
 
 ## Cấu trúc
 

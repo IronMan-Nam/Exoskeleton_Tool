@@ -104,7 +104,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(P.describe_tx(P.cmd_active(P.REQ_RUN, datetime(2026, 10, 25, 9, 5, 0))), "0xF0 yêu cầu RUN, ngày 26-10-25 09:05:00")
         self.assertEqual(P.describe_tx(P.cmd_sub_sensor_read(0xA5)), "0xA5 đọc sensor")
         (rx,) = P.FrameParser().feed(P.build_frame(0xB2, struct.pack("<hhhB", 1, 2, 3, 0x04)))
-        self.assertEqual(P.describe_rx(rx), "0xB2 pos=1 vel=2 tor=3 fault=0x04 err=0x00")
+        self.assertEqual(P.describe_rx(rx), "0xB2 pos=1 vel=2 tor=3 fault=0x04 err=0x00 hall=0x00")
 
     def test_motor_module_error(self):
         # MOTOR_RESP_DATA_NUM = 8: status + ERROR_MOTOR_xxx code, N = 9
@@ -148,6 +148,47 @@ class ParseTest(unittest.TestCase):
         frames = P.FrameParser().feed(bytes([P.ID_NAK, 0, 0, 0]) + bytes([P.ID_CAN_MESSAGE, 0, 0, 17]) + bytes(can))
         self.assertEqual(frames[0].frame_id, P.ID_NAK)
         self.assertEqual(str(P.decode_can_message(frames[1].data)), "CAN STD 0x1A1 [8] 00 01 02 03 04 05 06 07")
+
+
+
+class HallLimitTest(unittest.TestCase):
+    def test_read_write_frames(self):
+        frame = P.cmd_hall_limit_read()
+        self.assertEqual(frame[:4], bytes([0xC0, 0, 0, 1]))
+        self.assertTrue(firmware_sum_ok(frame))
+        limits = list(range(16))
+        frame = P.cmd_hall_limit_write(limits)
+        self.assertEqual(frame[3], 17)
+        self.assertEqual(list(frame[4:20]), limits)
+        self.assertTrue(firmware_sum_ok(frame))
+        with self.assertRaises(ValueError):
+            P.cmd_hall_limit_write([101] + [0] * 15)
+        with self.assertRaises(ValueError):
+            P.cmd_hall_limit_write([0] * 15)
+
+    def test_response(self):
+        payload = bytes([0x01]) + bytes(range(16))
+        frame = P.build_frame(P.ID_HALL_LIMIT, payload)
+        f = P.FrameParser().feed(frame)[0]
+        self.assertTrue(f.checksum_ok)
+        result, limits = P.decode_hall_limit(f.payload)
+        self.assertEqual((result, limits[15]), (0x01, 15))
+        self.assertIn("RUN", P.describe_rx(f))
+
+    def test_joint_channels(self):
+        # knee sub sensor: hall 1 = knee, hall 2 = ankle; hip: hall 1 only
+        ch = {j.motor_id: (j.ch_front, j.ch_back) for j in P.HALL_JOINTS}
+        self.assertEqual(ch[0xB1], (0, 1))
+        self.assertEqual(ch[0xB2], (4, 5))
+        self.assertEqual(ch[0xB3], (6, 7))
+        self.assertEqual(ch[0xB6], (14, 15))
+
+    def test_motor_hall_state(self):
+        st = P.decode_motor_status(bytes(7) + bytes([0x01, 0x03]))
+        self.assertEqual((st.module_error, st.hall_state), (0x01, 0x03))
+        self.assertEqual(P.hall_state_text(st.hall_state), "đang giữ tại giới hạn")
+        # firmware without hall limit: 8 bytes
+        self.assertEqual(P.decode_motor_status(bytes(8)).hall_state, 0)
 
 
 if __name__ == "__main__":

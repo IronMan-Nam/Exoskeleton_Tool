@@ -28,6 +28,7 @@ ID_ACTIVE = 0xF0
 ID_FORCE_RESET = 0xFE  # software reset of the module (App_USBCmd.c cmd_force_reset)
 FORCE_RESET_KEY = 0xA5  # key byte, firmware ignores the command without it
 FORCE_RESET_KEY_BOOT = 0xB0  # key byte: reset into the ST bootloader (USB DFU) to program the firmware
+ID_HALL_LIMIT = 0xC0  # hall limits of the joints (App_HallLimit.c): read / save in flash of the module
 
 # sub sensor boxes, order = EM_SUB_SEN_UNIT1..4, then the IMU on the module (back)
 BACK_SENSOR_ID = 0xA5
@@ -201,7 +202,7 @@ class Frame:
 
     @property
     def has_checksum(self) -> bool:
-        return self.frame_id in (ID_ACTIVE, ID_FORCE_RESET) or self.frame_id in SUB_SENSOR_IDS or self.frame_id in MOTOR_IDS
+        return self.frame_id in (ID_ACTIVE, ID_FORCE_RESET, ID_HALL_LIMIT) or self.frame_id in SUB_SENSOR_IDS or self.frame_id in MOTOR_IDS
 
     @property
     def checksum_ok(self) -> bool:
@@ -289,7 +290,8 @@ def decode_sub_sensor(payload: bytes) -> SubSensorData:
 
 
 MOTOR_STATUS_LEN = 7  # MOTOR_STATUS_PARAM_BYTE
-MOTOR_RESP_LEN = 8  # MOTOR_RESP_DATA_NUM: status + module error code (1 byte)
+MOTOR_RESP_LEN = 8  # status + module error code (1 byte)
+MOTOR_RESP_HALL_LEN = 9  # MOTOR_RESP_DATA_NUM: + hall limit state (1 byte)
 
 
 @dataclass
@@ -299,6 +301,7 @@ class MotorStatus:
     tor: int
     fault_code: int  # MOTOR_FAULT_xxx bits reported by the motor, 0 = no fault
     module_error: int = 0  # ERROR_MOTOR_xxx code detected by the module (timeout...), 0 = no error
+    hall_state: int = 0  # HALL_STATE_xxx bits: hall limit of the joint
 
     @property
     def fault(self) -> bool:
@@ -312,7 +315,82 @@ def decode_motor_status(payload: bytes) -> MotorStatus:
     # old firmware sends only the status (7 bytes)
     if len(payload) >= MOTOR_RESP_LEN:
         st.module_error = payload[MOTOR_STATUS_LEN]
+    if len(payload) >= MOTOR_RESP_HALL_LEN:
+        st.hall_state = payload[MOTOR_RESP_LEN]
     return st
+
+
+# ---------------------------------------------------------------------------
+# Hall limits of the joints (0xC0, CANable App_HallLimit.c)
+# ---------------------------------------------------------------------------
+# limits: 4 channels (hall 1 front, 1 back, 2 front, 2 back) of each sub sensor A1..A4, |hall| 0..100 %, 0 = not checked
+HALL_LIMIT_CH_NUM = 16
+HALL_LIMIT_MAX = 100
+HALL_RESULT_TEXT = {
+    0x00: "OK",
+    0x01: "không lưu: module đang RUN (gửi STOP trước)",
+    0x02: "không lưu: giá trị > 100",
+    0x03: "lỗi ghi flash",
+}
+# motor response byte 9 (hall_state)
+HALL_STATE_REACHED = 0x01  # |hall| >= limit now
+HALL_STATE_HOLD = 0x02  # motor held at the last position below the limit, commands beyond are ignored
+
+
+@dataclass
+class HallJoint:
+    name: str
+    sensor_id: int  # 0xA1..0xA4
+    hall: int  # 0: hall 1, 1: hall 2
+    motor_id: int  # 0xB1..0xB6
+
+    @property
+    def ch_front(self) -> int:
+        """Index in the 16 limits."""
+        return (self.sensor_id - 0xA1) * 4 + self.hall * 2
+
+    @property
+    def ch_back(self) -> int:
+        return self.ch_front + 1
+
+
+# knee sub sensor: hall 1 = knee motor, hall 2 = ankle motor; hip sub sensor: hall 1 = hip motor
+HALL_JOINTS = (
+    HallJoint("Hông phải", 0xA1, 0, 0xB1),
+    HallJoint("Gối phải", 0xA2, 0, 0xB2),
+    HallJoint("Mắt cá phải", 0xA2, 1, 0xB3),
+    HallJoint("Hông trái", 0xA3, 0, 0xB4),
+    HallJoint("Gối trái", 0xA4, 0, 0xB5),
+    HallJoint("Mắt cá trái", 0xA4, 1, 0xB6),
+)
+
+
+def cmd_hall_limit_read() -> bytes:
+    """0xC0, N = 1: read the limits in use."""
+    return build_frame(ID_HALL_LIMIT)
+
+
+def cmd_hall_limit_write(limits) -> bytes:
+    """0xC0, N = 17: save 16 limits (0..100) in flash, refused by the module in RUN."""
+    limits = bytes(limits)
+    if len(limits) != HALL_LIMIT_CH_NUM or max(limits) > HALL_LIMIT_MAX:
+        raise ValueError("16 limits 0..100")
+    return build_frame(ID_HALL_LIMIT, limits)
+
+
+def decode_hall_limit(payload: bytes) -> tuple:
+    """Response 0xC0: (result, limits[16])."""
+    if len(payload) < HALL_LIMIT_CH_NUM + 1:
+        raise ValueError(f"hall limit payload {len(payload)} bytes, expected {HALL_LIMIT_CH_NUM + 1}")
+    return payload[0], tuple(payload[1 : 1 + HALL_LIMIT_CH_NUM])
+
+
+def hall_state_text(state: int) -> str:
+    if state & HALL_STATE_HOLD:
+        return "đang giữ tại giới hạn"
+    if state & HALL_STATE_REACHED:
+        return "chạm giới hạn"
+    return "-"
 
 
 @dataclass
@@ -350,6 +428,8 @@ def describe_tx(raw: bytes) -> str:
             return f"0xF0 yêu cầu {req}, ngày {y:02d}-{mo:02d}-{d:02d} {h:02d}:{mi:02d}:{s:02d}"
         if fid == ID_FORCE_RESET:
             return "0xFE yêu cầu vào BOOTLOADER (USB DFU)" if data[:1] == bytes([FORCE_RESET_KEY_BOOT]) else "0xFE yêu cầu FORCE RESET"
+        if fid == ID_HALL_LIMIT:
+            return "0xC0 đọc giới hạn Hall" if not data else f"0xC0 lưu giới hạn Hall {list(data)}"
         if fid in SUB_SENSOR_IDS:
             return f"0x{fid:02X} đọc sensor"
         if fid in MOTOR_IDS:
@@ -370,6 +450,9 @@ def describe_rx(frame: Frame) -> str:
             return f"0xF0 trạng thái {STATE_NAMES.get(frame.payload[0], frame.payload[0])}"
         if fid == ID_FORCE_RESET:
             return "0xFE module sẽ reset"
+        if fid == ID_HALL_LIMIT:
+            result, limits = decode_hall_limit(frame.payload)
+            return f"0xC0 giới hạn Hall: {HALL_RESULT_TEXT.get(result, hex(result))} {list(limits)}"
         if fid in SUB_SENSOR_IDS:
             d = decode_sub_sensor(frame.payload)
             return (
@@ -378,7 +461,7 @@ def describe_rx(frame: Frame) -> str:
             )
         if fid in MOTOR_IDS:
             st = decode_motor_status(frame.payload)
-            return f"0x{fid:02X} pos={st.pos} vel={st.vel} tor={st.tor} fault=0x{st.fault_code:02X} err=0x{st.module_error:02X}"
+            return f"0x{fid:02X} pos={st.pos} vel={st.vel} tor={st.tor} fault=0x{st.fault_code:02X} err=0x{st.module_error:02X} hall=0x{st.hall_state:02X}"
         if fid == ID_NAK:
             return "NAK"
         if fid == ID_ACK:

@@ -32,7 +32,7 @@ from . import protocol as P
 from .file_log import FileLog
 from .plots import plot_time
 from .serial_link import SerialLink, available_ports
-from .widgets import MotorPanel, SubSensorPanel
+from .widgets import HallLimitPage, MotorPanel, SubSensorPanel
 
 POLL_PUSH_MS = 20  # slider / mode changes reach the polling thread within this time
 POLL_DEFAULT_MS = 3  # 11 devices -> each device (chart) gets a new point every ~33 ms
@@ -260,6 +260,12 @@ class MainWindow(QMainWindow):
         scroll.setWidget(sensor_page)
         tabs.addTab(scroll, "Subsensor")
 
+        self.hall_page = HallLimitPage(self.read_hall_limit, self.save_hall_limit)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.hall_page)
+        tabs.addTab(scroll, "Giới hạn Hall")
+
         log_page = QWidget()
         v = QVBoxLayout(log_page)
         opts = QHBoxLayout()
@@ -411,6 +417,24 @@ class MainWindow(QMainWindow):
         # no reconnect: the module is a DFU device until it is programmed / reset
         QTimer.singleShot(RESET_CLOSE_MS, self.link.close)
 
+    def read_hall_limit(self):
+        self.log("TX 0xC0 đọc giới hạn Hall")
+        self.send(P.cmd_hall_limit_read())
+
+    def save_hall_limit(self):
+        limits = self.hall_page.limits()
+        answer = QMessageBox.question(
+            self,
+            "Lưu giới hạn Hall",
+            "Lưu giới hạn Hall vào flash của module?\n\n"
+            + "\n".join(f"{j.name}: trước {limits[j.ch_front] or 'tắt'}, sau {limits[j.ch_back] or 'tắt'}" for j in P.HALL_JOINTS)
+            + "\n\nModule phải ở STOP hoặc STARTUP (không lưu khi RUN).",
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self.log(f"TX 0xC0 lưu giới hạn Hall {limits}")
+        self.send(P.cmd_hall_limit_write(limits))
+
     def update_poll_timer(self):
         if self.link.is_open and self.poll_enable.isChecked():
             self.push_poll_frames()
@@ -466,11 +490,15 @@ class MainWindow(QMainWindow):
                 self.motor_panels[fid].update_status(status)
                 self.log_error_change(fid, status.fault_code, P.fault_text)
                 self.log_error_change((fid, "module"), status.module_error, P.motor_module_error_text)
+                self.log_error_change((fid, "hall"), status.hall_state, P.hall_state_text)
+                self.hall_page.update_motor_state(fid, status.hall_state)
             elif fid in self.sensor_panels:
                 data = P.decode_sub_sensor(frame.payload)
                 self.sensor_panels[fid].update_data(data)
                 self.log_error_change(fid, data.error, P.sensor_error_text)
                 self.log_error_change((fid, "sensor"), data.sensor_code, P.sub_sensor_code_text)
+                if fid != P.BACK_SENSOR_ID:
+                    self.hall_page.update_hall(fid, data.hall)
             elif fid == P.ID_ACTIVE:
                 state = P.STATE_NAMES.get(frame.payload[0], f"0x{frame.payload[0]:02X}")
                 self.state_label.setText(state)
@@ -481,6 +509,12 @@ class MainWindow(QMainWindow):
                 self.log("RX NAK (0x15): lệnh bị từ chối – sai frame/checksum, hoặc ngày giờ không hợp lệ (0xF0)")
             elif fid == P.ID_FORCE_RESET:
                 self.log("RX 0xFE: module xác nhận, sẽ reset sau 200 ms")
+            elif fid == P.ID_HALL_LIMIT:
+                result, limits = P.decode_hall_limit(frame.payload)
+                text = P.HALL_RESULT_TEXT.get(result, f"mã 0x{result:02X}")
+                self.hall_page.set_limits(limits)
+                self.hall_page.set_result(f"{text} (giới hạn đang dùng đã hiện trong bảng)", result == 0)
+                self.log(f"RX 0xC0 giới hạn Hall: {text} {list(limits)}")
             elif fid == P.ID_ACK:
                 self.log("RX ACK (0x06)")
             elif fid == P.ID_CAN_MESSAGE:
@@ -493,7 +527,7 @@ class MainWindow(QMainWindow):
     def log_error_change(self, key, code: int, to_text):
         """key: frame id, or (frame id, "module") for the error flag detected by the module."""
         if self._last_error.get(key, 0) != code:
-            fid, kind = (key, "mã lỗi") if isinstance(key, int) else (key[0], {"module": "lỗi module", "sensor": "lỗi sensor"}[key[1]])
+            fid, kind = (key, "mã lỗi") if isinstance(key, int) else (key[0], {"module": "lỗi module", "sensor": "lỗi sensor", "hall": "giới hạn Hall"}[key[1]])
             self.log(f"0x{fid:02X} {kind} 0x{code:02X}: {to_text(code) if code else 'hết lỗi'}")
         self._last_error[key] = code
 
