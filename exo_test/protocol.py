@@ -142,12 +142,17 @@ def fault_text(code: int) -> str:
 
 # sensor code (byte 11 of 0xA1..A5 response): error reported by the sub sensor itself, SystemDesign.docx
 # 0xA5 (IMU on the module): 0x05 when the IMU init does not finish in 1 s
+# 0x03, 0x06 ~ 0x09: EMG electrode diagnosis of the sub sensor (SubSensor App_EmgDiag.c, U1_SENSOR_CODE_xxx in DataDef.h)
 SUB_SENSOR_CODES = {
     0x01: "Ngày tháng không đúng",
     0x02: "Cảm biến Hall lỗi",
-    0x03: "Cảm biến EMG hở",
+    0x03: "EMG hở: điện cực tuột / chưa dán, nhiễu 50 Hz làm bão hòa",
     0x04: "Cảm biến LoadCell hở",
     0x05: "IMU không giao tiếp được",
+    0x06: "EMG dính rail: offset điện cực quá lớn (gel khô), thay điện cực",
+    0x07: "EMG nhiễu 50 Hz cao: tiếp xúc kém, lau da / thay điện cực",
+    0x08: "EMG chập chờn: điện cực lỏng / nhiễu chuyển động, dán chắc lại",
+    0x09: "EMG phẳng: chập 2 điện cực (mồ hôi, gel lem) hoặc lỗi mạch",
 }
 
 

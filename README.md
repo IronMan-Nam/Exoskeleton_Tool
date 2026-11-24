@@ -35,6 +35,15 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
    - Motor (byte 10 của phản hồi `0xB1–B6`): bit lỗi `MOTOR_FAULT_xxx` do động cơ tự báo, gồm Voltage `0x01`, Current `0x02`, Temperature `0x04`, Encoder `0x08`, Startup `0x10`, Comm `0x20`, Hardware `0x40`, Software `0x80`.
    - Lỗi module của từng motor (byte 11): mã `ERROR_MOTOR_xxx` do MCU phát hiện (Machine error code): `0x01` Timeout CAN (không phản hồi 1 s, kiểm tra ở RUN/STOP). Mỗi motor chỉ giữ lỗi xác nhận đầu tiên, đến khi reset module. Firmware cũ không gửi byte này, ứng dụng hiển thị `0x00`.
    - Subsensor, byte 11 (Sensor code): mã lỗi do sub sensor tự báo: `0x01` ngày tháng không đúng, `0x02` Hall lỗi, `0x03` EMG hở, `0x04` LoadCell hở, `0x05` IMU không giao tiếp được (với `0xA5` là IMU trên module không init được trong 1 s).
+   - Chẩn đoán điện cực EMG (sub sensor phân tích tín hiệu ADC thô mỗi 200 ms, mã giữ đến khi tín hiệu tốt lại 1 s):
+
+     | Mã | Chẩn đoán | Dấu hiệu | Cách xử lý |
+     |---|---|---|---|
+     | `0x03` | Điện cực tuột / chưa dán | Chạm cả 2 rail, 50 Hz rất lớn (EMG lên mức cao nhất) | Kiểm tra dây và miếng dán |
+     | `0x06` | Dính rail | Offset điện cực vượt ±165 mV, tín hiệu nằm ở một rail | Gel khô: thay điện cực mới |
+     | `0x07` | Nhiễu 50 Hz cao | 50 Hz lớn nhưng chưa bão hòa | Lau da bằng cồn, chờ khô, thay điện cực |
+     | `0x08` | Chập chờn | Đường nền nhảy mạnh nhiều lần trong 2 s | Dán chắc lại, thêm băng keo giữ |
+     | `0x09` | Tín hiệu phẳng | Gần như không có tín hiệu | Lau mồ hôi / gel lem giữa 2 điện cực, kiểm tra mạch |
    - Subsensor, byte 36 (Machine error): mã lỗi MCU phát hiện: `0x01` Timeout CAN (A1–A4, kiểm tra ở RUN). Mỗi sensor chỉ giữ lỗi xác nhận đầu tiên, đến khi reset module.
    - Panel có lỗi đổi tiêu đề sang màu đỏ. Mỗi lần mã lỗi thay đổi, log ghi lại một dòng.
 
