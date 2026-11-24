@@ -397,31 +397,41 @@ class HallLimitPage(QWidget):
         self.state_labels = {}  # motor id -> QLabel
 
         grid = QGridLayout()
-        heads = ("Khớp", "Cảm biến", "Hall trước", "Giới hạn trước", "Hall sau", "Giới hạn sau", "", "Động cơ")
+        heads = ("Khớp", "Cảm biến", "Hall trước", "Giới hạn trước", "Hall sau", "Giới hạn sau", "Động cơ")
         for col, text in enumerate(heads):
             grid.addWidget(QLabel(f"<b>{text}</b>"), 0, col)
         for row, j in enumerate(P.HALL_JOINTS, start=1):
             grid.addWidget(QLabel(j.name), row, 0)
             grid.addWidget(QLabel(f"0x{j.sensor_id:02X} Hall {j.hall + 1} → 0x{j.motor_id:02X}"), row, 1)
-            for col, ch in ((2, j.ch_front), (4, j.ch_back)):
+            for cur_col, limit_col, ch_local, index, side in (
+                (2, 3, j.hall * 2, j.ch_front, "trước"),
+                (4, 5, j.hall * 2 + 1, j.ch_back, "sau"),
+            ):
                 cur = _value_label("-")
                 spin = QSpinBox()
                 spin.setRange(0, P.HALL_LIMIT_MAX)
                 spin.setSuffix(" %")
                 spin.setSpecialValueText("tắt")
                 spin.setToolTip("Dừng khi |Hall| >= giá trị này (0 = không kiểm tra kênh này)")
-                self.cur_labels[ch] = cur
-                self.limit_spins[ch] = spin
-                grid.addWidget(cur, row, col)
-                grid.addWidget(spin, row, col + 1)
-            take = QPushButton("Lấy hiện tại")
-            take.setToolTip("Chép |Hall| đang đo vào ô giới hạn (đưa khớp tới vị trí giới hạn trước khi bấm)")
-            take.clicked.connect(lambda _=False, jj=j: self.take_current(jj))
-            grid.addWidget(take, row, 6)
+                self.cur_labels[index] = cur
+                self.limit_spins[index] = spin
+                grid.addWidget(cur, row, cur_col)
+
+                take = QPushButton("Lấy hiện tại")
+                take.setToolTip(f"Chép |Hall| phía {side} đang đo vào ô giới hạn phía {side}")
+                take.clicked.connect(
+                    lambda _=False, jj=j, ch=ch_local, idx=index: self.take_current(jj, ch, idx)
+                )
+                limit_cell = QWidget()
+                limit_layout = QHBoxLayout(limit_cell)
+                limit_layout.setContentsMargins(0, 0, 0, 0)
+                limit_layout.addWidget(spin)
+                limit_layout.addWidget(take)
+                grid.addWidget(limit_cell, row, limit_col)
             state = QLabel("-")
             self.state_labels[j.motor_id] = state
-            grid.addWidget(state, row, 7)
-        grid.setColumnStretch(8, 1)
+            grid.addWidget(state, row, 6)
+        grid.setColumnStretch(7, 1)
 
         read_btn = QPushButton("Đọc từ module")
         read_btn.clicked.connect(on_read)
@@ -435,8 +445,9 @@ class HallLimitPage(QWidget):
         buttons.addWidget(self.result, 1)
 
         note = QLabel(
-            "Cách đặt giới hạn: RUN, để động cơ ở STOP và đưa khớp từ từ tới vị trí giới hạn, bấm <b>Lấy hiện tại</b> "
-            "(hoặc nhập số). Sau đó gửi STOP rồi bấm <b>Lưu vào flash</b>.<br>"
+            "Cách đặt giới hạn: RUN, để động cơ ở STOP và đưa khớp từ từ tới từng vị trí giới hạn. Bấm riêng "
+            "<b>Lấy hiện tại</b> ở cột trước hoặc sau để điền giới hạn phía đó (hoặc nhập số). Sau đó gửi STOP "
+            "rồi bấm <b>Lưu vào flash</b>.<br>"
             "Khi |Hall| của khớp đạt giới hạn, module giữ động cơ ở vị trí cuối cùng dưới giới hạn; phần lệnh vượt quá "
             "(vị trí, vận tốc, mômen theo chiều đó) bị bỏ qua. Lệnh quay vào trong được thực hiện bình thường."
         )
@@ -462,11 +473,10 @@ class HallLimitPage(QWidget):
             text = P.hall_state_text(state)
             label.setText(f"<b style='color:#e65100'>{text}</b>" if state else text)
 
-    def take_current(self, joint: P.HallJoint):
-        for ch_local, index in ((joint.hall * 2, joint.ch_front), (joint.hall * 2 + 1, joint.ch_back)):
-            value = self._current.get((joint.sensor_id, ch_local))
-            if value is not None:
-                self.limit_spins[index].setValue(min(abs(value), P.HALL_LIMIT_MAX))
+    def take_current(self, joint: P.HallJoint, ch_local: int, index: int):
+        value = self._current.get((joint.sensor_id, ch_local))
+        if value is not None:
+            self.limit_spins[index].setValue(min(abs(value), P.HALL_LIMIT_MAX))
 
     def limits(self) -> list:
         """16 limits, channels without a joint (hall 2 of the hips) = 0."""

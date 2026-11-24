@@ -54,7 +54,7 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
 
 9. **Giới hạn Hall** (tab Giới hạn Hall, lệnh `0xC0`): module dừng động cơ khi cảm biến Hall của khớp đạt giới hạn.
    - Gối có 2 Hall: Hall 1 cho động cơ gối, Hall 2 cho động cơ mắt cá. Hông chỉ dùng Hall 1. Mỗi Hall có kênh trước và sau, mỗi kênh một giới hạn 0 ~ 100 % (0 = không kiểm tra), so với |giá trị Hall|.
-   - Đặt giới hạn: gửi RUN, để động cơ ở STOP, đưa khớp từ từ tới vị trí giới hạn, bấm **Lấy hiện tại** (hoặc nhập số). Sau đó gửi STOP và bấm **Lưu vào flash** (module từ chối lưu khi đang RUN). **Đọc từ module** hiện giới hạn đang dùng.
+   - Đặt giới hạn: gửi RUN, để động cơ ở STOP, đưa khớp từ từ tới từng vị trí giới hạn. Bấm riêng **Lấy hiện tại** ở cột trước hoặc sau để điền giới hạn phía đó (hoặc nhập số). Sau đó gửi STOP và bấm **Lưu vào flash** (module từ chối lưu khi đang RUN). **Đọc từ module** hiện giới hạn đang dùng.
    - Khi chạm giới hạn: module giữ động cơ ở vị trí cuối cùng mà Hall còn dưới giới hạn, phần lệnh vượt quá (vị trí, vận tốc, mômen theo chiều đó, Set zero) bị bỏ qua, Kp tối thiểu 400 để giữ được vị trí. Lệnh quay vào trong được thực hiện; module thôi giữ khi Hall xuống dưới (giới hạn − 5 %).
    - Trạng thái hiện ở dòng **Giới hạn Hall** của từng động cơ (byte 12 phản hồi `0xB1–B6`: bit0 chạm giới hạn, bit1 đang giữ) và trong tab Giới hạn Hall.
 
