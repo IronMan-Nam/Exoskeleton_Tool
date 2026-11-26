@@ -405,7 +405,7 @@ class MainWindow(QMainWindow):
             self,
             "Bootloader",
             "Module sẽ dừng mọi động cơ / subsensor rồi khởi động vào bootloader USB DFU của ST.\n"
-            "COM port sẽ biến mất. Nạp firmware bằng STM32CubeProgrammer (cổng USB), xem BOOTLOADER_USB.md.\n\nTiếp tục?",
+            "COM port sẽ biến mất. Nạp firmware bằng STM32CubeProgrammer (cổng USB), xem ../CANable_STM32F072C8/doc/BOOTLOADER_USB.md.\n\nTiếp tục?",
         )
         if answer != QMessageBox.Yes:
             return

@@ -22,7 +22,7 @@ Kiểm tra phần đóng/giải mã frame (không cần phần cứng): `python 
 4. Tab **Motor**: chọn Mode (STOP / START / MIT / GET POS) rồi kéo slider. GET POS (mode 4) chỉ đọc vị trí hiện tại, không điều khiển. Giá trị được gửi ở lần đọc kế tiếp. Nút **Set zero** gửi mode 2 một lần.
 5. **STOP**: gửi `0xF0` STOP, module tự dừng mọi động cơ và subsensor.
    - **FORCE RESET** (`0xFE`, khóa `0xA5`): module dừng mọi động cơ / subsensor, trả lời `0xFE`, rồi tự khởi động lại sau 200 ms. Lỗi đang giữ được xóa và module về STARTUP, phải gửi lại RUN. COM port biến mất trong lúc reset, ứng dụng tự mở lại cổng (tối đa 10 s).
-   - **BOOTLOADER (DFU)** (`0xFE`, khóa `0xB0`): module dừng động cơ / subsensor rồi khởi động vào bootloader USB DFU của ST để nạp firmware bằng STM32CubeProgrammer. COM port biến mất, ứng dụng không tự kết nối lại. Hướng dẫn nạp: `CANable_STM32F072C8/BOOTLOADER_USB.md`.
+   - **BOOTLOADER (DFU)** (`0xFE`, khóa `0xB0`): module dừng động cơ / subsensor rồi khởi động vào bootloader USB DFU của ST để nạp firmware bằng STM32CubeProgrammer. COM port biến mất, ứng dụng không tự kết nối lại. Hướng dẫn nạp: `CANable_STM32F072C8/doc/BOOTLOADER_USB.md`.
 6. **Biểu đồ**:
    - Mỗi động cơ có một biểu đồ vẽ vị trí, vận tốc, mômen phản hồi theo thời gian.
    - Mỗi Subsensor A1–A4 có biểu đồ EMG, cùng hai biểu đồ Gyro XYZ và Acc XYZ (giá trị raw).
