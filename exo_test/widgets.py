@@ -1,4 +1,5 @@
 """Panels showing one sub sensor box / one motor."""
+import math
 import time
 
 from PyQt5.QtCore import Qt
@@ -304,7 +305,10 @@ class MotorPanel(QGroupBox):
 
         grid = QGridLayout()
         s = spec
-        self.pos = ParamSlider(grid, 0, "Position", P.POS_RAW_MIN, P.POS_RAW_MAX, P.POS_RAW_FULL, s.pos_max, "rad")
+        pos_raw_limit = min(P.POS_RAW_FULL, math.floor(math.pi * P.POS_RAW_FULL / s.pos_max))
+        self.pos = ParamSlider(
+            grid, 0, "Position", -pos_raw_limit, pos_raw_limit, P.POS_RAW_FULL, s.pos_max, "rad"
+        )
         self.vel = ParamSlider(grid, 1, "Velocity", P.S12_RAW_MIN, P.S12_RAW_MAX, P.S12_RAW_FULL, s.vel_max, "rad/s")
         self.kp = ParamSlider(grid, 2, "Kp", P.U12_RAW_MIN, P.U12_RAW_MAX, P.U12_RAW_FULL, s.kp_max, "")
         self.kd = ParamSlider(grid, 3, "Kd", P.U12_RAW_MIN, P.U12_RAW_MAX, P.U12_RAW_FULL, s.kd_max, "")
