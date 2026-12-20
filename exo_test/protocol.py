@@ -90,7 +90,7 @@ class MotorSpec:
 
 # Motor4: default limits from SystemDesign.docx (hip / knee motor)
 # Motor2: MOTOR2_xxx_MAX in App_CANMotor2.h (ankle motor)
-_M4 = dict(kind="Motor4", pos_max=95.5, vel_max=45.0, kp_max=500.0, kd_max=5.0, tor_max=18.0)
+_M4 = dict(kind="Motor4", pos_max=95.5, vel_max=45.0, kp_max=500.0, kd_max=5.0, tor_max=30.0)
 _M2 = dict(kind="Motor2", pos_max=12.5, vel_max=65.0, kp_max=500.0, kd_max=5.0, tor_max=2.16)
 
 MOTORS = (
